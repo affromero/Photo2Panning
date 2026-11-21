@@ -241,3 +241,67 @@ class CameraRequest(PydanticBaseModel):
                     f"Camera {name} requires at least {minimum} frames"
                 )
         return self
+
+
+def validate_dolly_target(target: float, travel: float) -> None:
+    """Require finite movement that remains in front of the target plane."""
+    distance = target * (1 - travel)
+    displacement = target * travel
+    if not math.isfinite(distance) or not math.isfinite(displacement):
+        raise ValueError("Dolly zoom distance must be finite")
+    if target <= 0.001 or distance <= 0.001:
+        raise ValueError("Dolly zoom must remain before the target plane")
+
+
+class DollyZoomRequest(PydanticBaseModel):
+    """Move along the optical axis while holding a depth plane's size."""
+
+    kind: Literal["dolly-zoom"] = "dolly-zoom"
+    """Select calibrated one-way dolly zoom rendering."""
+    source: NonEmptyString
+    """Original photo matching the scene calibration."""
+    scene: NonEmptyString
+    """Local calibrated degree-zero Gaussian PLY scene."""
+    metadata: NonEmptyString
+    """Local JSON sidecar binding the scene and original photo."""
+    output: NonEmptyString
+    """Local silent MP4 destination."""
+    duration: PositiveFloat = 5
+    """Seconds for the complete one-way move."""
+    target_depth: PositiveFloat | None = None
+    """Estimated camera-space depth in metres; null uses percentile 10."""
+    travel: Annotated[float, Field(gt=-2, lt=0.95)] = 0.2
+    """Signed displacement as a fraction of target depth; positive moves in."""
+    crop_zoom: Annotated[float, Field(ge=1, le=4)] = 1.35
+    """Initial centered crop, allowing room for the expanding field of view."""
+    size: Size = Size(width=1080, height=1920)
+    """Even output dimensions, width followed by height."""
+    fps: Annotated[int, Field(ge=1, le=240, strict=True)] = 30
+    """Frames per second; duration rounds up to a whole frame."""
+    encoding: Encoding = Encoding()
+    """H.264 quality and compression controls."""
+    overwrite: bool = False
+    """Replace an existing output while protecting the inputs."""
+
+    @model_validator(mode="after")
+    def validate_dolly_options(self) -> Self:
+        """Reject invalid output geometry and unrepresentable motion."""
+        if get_suffix(self.output).lower() != ".mp4":
+            raise ValueError("Dolly zoom output must end in .mp4")
+        if self.size.width % 2 or self.size.height % 2:
+            raise ValueError("Dolly zoom output dimensions must be even")
+        if any(
+            urlparse(path).scheme in {"http", "https"}
+            for path in (self.scene, self.metadata, self.output)
+        ):
+            raise ValueError(
+                "Dolly zoom scene, metadata, and output must be local files"
+            )
+        if self.travel == 0:
+            raise ValueError("Dolly zoom travel must be nonzero")
+        if self.target_depth is not None:
+            validate_dolly_target(self.target_depth, self.travel)
+        frames = self.duration * self.fps
+        if not math.isfinite(frames) or math.ceil(frames) < 2:
+            raise ValueError("Dolly zoom requires at least two frames")
+        return self

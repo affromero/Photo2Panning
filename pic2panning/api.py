@@ -10,7 +10,7 @@ from pic2panning.backends.contracts import (
 )
 from pic2panning.backends.creative.depth import DepthBackend
 from pic2panning.backends.ltx import VideoBackend
-from pic2panning.schemas.camera import CameraRequest
+from pic2panning.schemas.camera import CameraRequest, DollyZoomRequest
 from pic2panning.schemas.creative.audio import BeatRequest
 from pic2panning.schemas.creative.composition import (
     ComposeRequest,
@@ -39,6 +39,7 @@ type OperationResult = JobResult | SceneResult | DepthResult
 type MediaOperation = (
     RenderRequest
     | CameraRequest
+    | DollyZoomRequest
     | SceneRequest
     | EditRequest
     | GenerateRequest
@@ -65,6 +66,13 @@ def render_camera(
 ) -> JobResult:
     """Render a calibrated imported scene between two portions of a photo pan."""
     return camera_rendering.render_camera(request, backend)
+
+
+def render_dolly_zoom(
+    request: DollyZoomRequest, backend: CameraBackend | None = None
+) -> JobResult:
+    """Render a calibrated one-way dolly zoom."""
+    return camera_rendering.render_dolly_zoom(request, backend)
 
 
 def reconstruct_scene(
@@ -142,6 +150,8 @@ def run_media_operation(request: MediaOperation) -> OperationResult:
             result = render(request)
         case CameraRequest():
             result = render_camera(request)
+        case DollyZoomRequest():
+            result = render_dolly_zoom(request)
         case SceneRequest():
             result = reconstruct_scene(request)
         case EditRequest():
@@ -180,6 +190,7 @@ def run_operation(request: Operation) -> OperationResult:
         request,
         RenderRequest
         | CameraRequest
+        | DollyZoomRequest
         | SceneRequest
         | EditRequest
         | GenerateRequest

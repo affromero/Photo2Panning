@@ -12,6 +12,7 @@ from pic2panning.api import (
     reconstruct_scene,
     render,
     render_camera,
+    render_dolly_zoom,
     repair,
     run_job,
     run_project,
@@ -21,6 +22,7 @@ from pic2panning.schemas.base import Size
 from pic2panning.schemas.camera import (
     CameraPose,
     CameraRequest,
+    DollyZoomRequest,
     SceneCalibration,
     SceneColorSpace,
 )
@@ -124,6 +126,7 @@ __all__ = [
     "DepthResult",
     "DepthStyle",
     "Device",
+    "DollyZoomRequest",
     "Ducking",
     "Easing",
     "EditRequest",
@@ -182,6 +185,7 @@ __all__ = [
     "reconstruct_scene",
     "render",
     "render_camera",
+    "render_dolly_zoom",
     "repair",
     "run_job",
     "run_project",

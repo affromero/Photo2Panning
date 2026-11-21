@@ -21,6 +21,7 @@ from pic2panning.schemas.base import PydanticBaseModel
 from pic2panning.schemas.camera import (
     CameraPose,
     CameraRequest,
+    DollyZoomRequest,
     SceneCalibration,
     SceneColorSpace,
     Vector3,
@@ -306,6 +307,7 @@ raise SystemExit(status)
     mapping = discriminator["mapping"]
     assert isinstance(mapping, dict)
     assert "camera" in mapping
+    assert "dolly-zoom" in mapping
     assert TypeAdapter(list[str]).validate_json(result.stderr) == []
     help_result = run_cli(["camera", "--help"])
     assert help_result.returncode == 0
@@ -319,6 +321,118 @@ raise SystemExit(status)
         "--preset",
     ):
         assert option in help_result.stdout
+
+
+def test_dolly_zoom_validation_and_help_do_not_access_inputs(
+    tmp_path: Path,
+) -> None:
+    """The public JSON and CLI expose dolly controls without model access."""
+    request = DollyZoomRequest(
+        source="missing.jpg",
+        scene="missing.ply",
+        metadata="missing.json",
+        output="missing.mp4",
+        target_depth=12,
+        travel=-0.3,
+        crop_zoom=1.4,
+    )
+    job = tmp_path / "dolly.json"
+    job.write_text(request.model_dump_json())
+    result = run_cli(["validate", str(job)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert DollyZoomRequest.model_validate_json(result.stdout) == request
+    help_result = run_cli(["dolly-zoom", "--help"])
+    assert help_result.returncode == 0
+    for option in ("--target-depth", "--travel", "--crop-zoom"):
+        assert option in help_result.stdout
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg required")
+def test_dolly_zoom_command_renders_from_cli(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A CLI dolly request uses the shared encoder and calibrated scene."""
+    source = tmp_path / "photo.png"
+    scene = tmp_path / "scene.ply"
+    metadata = tmp_path / "scene.json"
+    output = tmp_path / "dolly.mp4"
+    Image.new("RGB", (64, 32), "red").save(source)
+    scene.write_bytes(b"synthetic scene")
+    document = calibration_document()
+    document["source_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+    metadata.write_text(json.dumps(document))
+    boundary = CameraBoundary()
+    monkeypatch.setattr(camera_tools, "NativeCameraBackend", lambda: boundary)
+    status = main(
+        [
+            "dolly-zoom",
+            str(source),
+            "--scene",
+            str(scene),
+            "--metadata",
+            str(metadata),
+            "--output",
+            str(output),
+            "--duration",
+            "0.8",
+            "--fps",
+            "10",
+            "--size",
+            "64",
+            "32",
+            "--target-depth",
+            "12.5",
+            "--travel",
+            "0.25",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert status == 0, captured.err
+    result = JobResult.model_validate_json(captured.out)
+    assert result.frames == 8
+    assert result.outputs == (str(output),)
+    assert not probe(str(output)).has_audio
+    assert boundary.closed
+
+
+@pytest.mark.parametrize("travel", [0.0, 0.95, -2, float("nan")])
+def test_dolly_rejects_unusable_travel(travel: float) -> None:
+    """Invalid displacements fail before accessing input files."""
+    with pytest.raises(ValidationError):
+        DollyZoomRequest(
+            source="source.jpg",
+            scene="scene.ply",
+            metadata="scene.json",
+            output="out.mp4",
+            travel=travel,
+        )
+
+
+def test_dolly_rejects_explicit_target_inside_near_plane() -> None:
+    """Known invalid target depths fail without reading any inputs."""
+    with pytest.raises(ValidationError, match="target plane"):
+        DollyZoomRequest(
+            source="missing.jpg",
+            scene="missing.ply",
+            metadata="missing.json",
+            output="out.mp4",
+            target_depth=0.001,
+        )
+
+
+def test_dolly_rejects_overflowing_camera_distance() -> None:
+    """Finite inputs cannot produce infinite scene coordinates."""
+    with pytest.raises(ValidationError, match="distance must be finite"):
+        DollyZoomRequest(
+            source="missing.jpg",
+            scene="missing.ply",
+            metadata="missing.json",
+            output="out.mp4",
+            target_depth=1e308,
+            travel=-1.5,
+        )
 
 
 @pytest.mark.parametrize(

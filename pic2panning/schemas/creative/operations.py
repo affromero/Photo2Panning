@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, TypeAdapter
 
-from pic2panning.schemas.camera import CameraRequest
+from pic2panning.schemas.camera import CameraRequest, DollyZoomRequest
 from pic2panning.schemas.creative.audio import BeatRequest
 from pic2panning.schemas.creative.composition import (
     ComposeRequest,
@@ -22,6 +22,7 @@ from pic2panning.schemas.video import GenerateVideoRequest
 type Operation = Annotated[
     RenderRequest
     | CameraRequest
+    | DollyZoomRequest
     | SceneRequest
     | EditRequest
     | GenerateRequest

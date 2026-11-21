@@ -16,12 +16,14 @@ from pic2panning.backends.contracts import (
     SceneBackend,
 )
 from pic2panning.errors import MediaError
-from pic2panning.schemas.base import PositiveFloat, PydanticBaseModel
+from pic2panning.schemas.base import PositiveFloat, PydanticBaseModel, Size
 from pic2panning.schemas.camera import (
     CameraPose,
     CameraRequest,
+    DollyZoomRequest,
     SceneCalibration,
     Vector3,
+    validate_dolly_target,
 )
 from pic2panning.schemas.creative.depth import (
     MOGE_MODEL,
@@ -64,12 +66,23 @@ def source_camera(
     width, height = crop_dimensions(image, request.size)
     left = (image.width - width) * request.pause_at
     top = (image.height - height) / 2
-    scale = width / request.size.width
+    return calibrated_camera(calibration, request.size, width, left, top)
+
+
+def calibrated_camera(
+    calibration: SceneCalibration,
+    size: Size,
+    width: float,
+    left: float,
+    top: float,
+) -> CameraPose:
+    """Map a source viewport to its calibrated output camera."""
+    scale = width / size.width
     matrix = calibration.intrinsics
     world = calibration.world_to_camera
     return CameraPose(
-        width=request.size.width,
-        height=request.size.height,
+        width=size.width,
+        height=size.height,
         fx=matrix[0][0] / scale,
         fy=matrix[1][1] / scale,
         cx=(matrix[0][2] - left) / scale,
@@ -194,10 +207,73 @@ def timeline_frames(
         )
 
 
+def dolly_frames(
+    image: Image.Image,
+    request: DollyZoomRequest,
+    scene: CameraScene,
+    calibration: SceneCalibration,
+) -> Generator[Image.Image]:
+    """Move once while compensating focal length for the chosen depth plane."""
+    width, height = crop_dimensions(image, request.size)
+    width /= request.crop_zoom
+    height /= request.crop_zoom
+    base = calibrated_camera(
+        calibration,
+        request.size,
+        width,
+        (image.width - width) / 2,
+        (image.height - height) / 2,
+    )
+    target = request.target_depth or calibration.z_percentiles_metres["10"]
+    validate_dolly_target(target, request.travel)
+    count = math.ceil(request.duration * request.fps)
+    blend_count = min(10, max(1, (count - 1) // 4))
+    with transform_frame(
+        image, request.size, Motion.ZOOM_IN, 1, request.crop_zoom
+    ) as anchor:
+        yield anchor.copy()
+        for index in range(1, count):
+            time = index / (count - 1)
+            amount = time**3 * (10 + time * (-15 + time * 6))
+            displacement = target * request.travel * amount
+            pose = scene.pose_from_offset(base, (0, 0, displacement), target)
+            scale = 1 - request.travel * amount
+            pose = pose.model_copy(
+                update={"fx": base.fx * scale, "fy": base.fy * scale}
+            )
+            with scene.render(pose) as frame:
+                if frame.mode != "RGB" or frame.size != anchor.size:
+                    raise MediaError(
+                        "Camera renderer must return RGB at the output size"
+                    )
+                if index < blend_count:
+                    weight = 0.5 - 0.5 * math.cos(
+                        math.pi * index / blend_count
+                    )
+                    yield anchored_frame(frame, anchor, weight)
+                else:
+                    yield frame.copy()
+
+
 def render_camera(
     request: CameraRequest, backend: CameraBackend | None = None
 ) -> JobResult:
     """Validate imported geometry, stream the timeline, and publish safely."""
+    return render_scene(request, backend)
+
+
+def render_dolly_zoom(
+    request: DollyZoomRequest, backend: CameraBackend | None = None
+) -> JobResult:
+    """Render a one-way dolly zoom using a calibrated scene."""
+    return render_scene(request, backend)
+
+
+def render_scene(
+    request: CameraRequest | DollyZoomRequest,
+    backend: CameraBackend | None,
+) -> JobResult:
+    """Verify a calibrated scene and stream its selected camera timeline."""
     inputs = (request.source, request.scene, request.metadata)
     with (
         atomic_output(
@@ -216,7 +292,13 @@ def render_camera(
             and file_sha256(scene_path) != calibration.scene_sha256
         ):
             raise ValueError("Camera scene checksum differs from its metadata")
-        camera_offset(request, calibration.z_percentiles_metres["10"])
+        if isinstance(request, CameraRequest):
+            camera_offset(request, calibration.z_percentiles_metres["10"])
+        else:
+            target = (
+                request.target_depth or calibration.z_percentiles_metres["10"]
+            )
+            validate_dolly_target(target, request.travel)
         selected = backend if backend is not None else NativeCameraBackend()
         with read_image(local) as image:
             if image.size != (calibration.width, calibration.height):
@@ -227,6 +309,8 @@ def render_camera(
                 closing(selected.load(scene_path, calibration)) as scene,
                 closing(
                     timeline_frames(image, request, scene, calibration)
+                    if isinstance(request, CameraRequest)
+                    else dolly_frames(image, request, scene, calibration)
                 ) as frames,
             ):
                 count = encode_frames(
@@ -237,15 +321,19 @@ def render_camera(
                     request.encoding,
                 )
         info = probe(output)
-        expected = sum(
-            math.ceil(seconds * request.fps)
-            for seconds in (
-                request.before,
-                request.duration,
-                request.after,
-                request.hold,
-                request.hold,
+        expected = (
+            sum(
+                math.ceil(seconds * request.fps)
+                for seconds in (
+                    request.before,
+                    request.duration,
+                    request.after,
+                    request.hold,
+                    request.hold,
+                )
             )
+            if isinstance(request, CameraRequest)
+            else math.ceil(request.duration * request.fps)
         )
         if (
             count != expected
@@ -264,7 +352,11 @@ def render_camera(
         height=info.height,
         frames=count,
         duration=info.duration,
-        details="Calibrated 3D camera excursion with original photo handoffs",
+        details=(
+            "Calibrated 3D camera excursion with original photo handoffs"
+            if isinstance(request, CameraRequest)
+            else "Calibrated dolly zoom with original photo handoff"
+        ),
     )
 
 

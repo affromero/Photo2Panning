@@ -8,7 +8,11 @@ from typing import Annotated
 
 import tyro
 
-from pic2panning.command.camera import CameraCommand, SceneCommand
+from pic2panning.command.camera import (
+    CameraCommand,
+    DollyZoomCommand,
+    SceneCommand,
+)
 from pic2panning.command.creative import (
     BeatCommand,
     ComposeCommand,
@@ -53,6 +57,7 @@ class InspectCommand(PydanticBaseModel):
 type Command = (
     Annotated[RenderCommand, tyro.conf.subcommand(name="render")]
     | Annotated[CameraCommand, tyro.conf.subcommand(name="camera")]
+    | Annotated[DollyZoomCommand, tyro.conf.subcommand(name="dolly-zoom")]
     | Annotated[SceneCommand, tyro.conf.subcommand(name="scene")]
     | Annotated[EditCommand, tyro.conf.subcommand(name="edit")]
     | Annotated[GenerateCommand, tyro.conf.subcommand(name="generate")]

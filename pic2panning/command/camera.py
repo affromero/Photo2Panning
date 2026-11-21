@@ -6,7 +6,7 @@ import tyro
 
 from pic2panning.command.base import OutputCommand
 from pic2panning.schemas.base import Size
-from pic2panning.schemas.camera import CameraRequest, Vector3
+from pic2panning.schemas.camera import CameraRequest, DollyZoomRequest, Vector3
 from pic2panning.schemas.media import Encoding, EncodingPreset
 from pic2panning.schemas.scene import SceneRequest
 
@@ -117,6 +117,50 @@ class CameraCommand(OutputCommand):
             size=Size(width=self.size[0], height=self.size[1]),
             fps=self.fps,
             shutter_angle=self.shutter_angle,
+            encoding=Encoding(crf=self.crf, preset=self.preset),
+            overwrite=self.overwrite,
+        )
+
+
+class DollyZoomCommand(OutputCommand):
+    """Move through a scene while keeping a selected depth plane's size."""
+
+    source: Annotated[str, tyro.conf.Positional]
+    """Original image matching the scene calibration."""
+    scene: str
+    """Local calibrated Gaussian PLY scene."""
+    metadata: str
+    """Local JSON calibration sidecar."""
+    duration: float = 5
+    """Seconds for the one-way movement."""
+    target_depth: float | None = None
+    """Camera-space target depth in metres; defaults to foreground depth."""
+    travel: float = 0.2
+    """Signed displacement as a fraction of target depth; positive moves in."""
+    crop_zoom: float = 1.35
+    """Initial centered crop; larger values provide more edge coverage."""
+    size: tuple[int, int] = (1080, 1920)
+    """Even output width and height."""
+    fps: int = 30
+    """Frames per second."""
+    crf: int = 18
+    """H.264 constant rate factor."""
+    preset: EncodingPreset = EncodingPreset.VERYFAST
+    """H.264 compression effort."""
+
+    def to_job(self) -> DollyZoomRequest:
+        """Validate dolly zoom controls before source or scene access."""
+        return DollyZoomRequest(
+            source=self.source,
+            scene=self.scene,
+            metadata=self.metadata,
+            output=self.output,
+            duration=self.duration,
+            target_depth=self.target_depth,
+            travel=self.travel,
+            crop_zoom=self.crop_zoom,
+            size=Size(width=self.size[0], height=self.size[1]),
+            fps=self.fps,
             encoding=Encoding(crf=self.crf, preset=self.preset),
             overwrite=self.overwrite,
         )

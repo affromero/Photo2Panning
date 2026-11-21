@@ -12,6 +12,7 @@ the runtime schemas.
 | `render` | Photo pan or zoom, video reframing, speed, music, title cards | `render` |
 | `scene` | Reconstruct a photo into a reusable calibrated Gaussian scene | `reconstruct_scene` |
 | `camera` | Pan, pause for a 3D camera excursion, return, and resume | `render_camera` |
+| `dolly-zoom` | Move through a scene while holding a depth plane's size | `render_dolly_zoom` |
 | `edit` | Crop, resize, rotate, flip, brightness, contrast, saturation | `edit` |
 | `generate` | Prompted generation, ordered references, masked fill | `generate` |
 | `generate-video` | One local shot guided by first and last image inputs | `generate_video` |
@@ -386,6 +387,32 @@ a silent MP4. Add music afterward with the soundtrack example.
 See the paired [scene job](../examples/scene.json) and
 [camera job](../examples/camera.json), and [local models](models.md) for
 the predictor and renderer setup.
+
+### Dolly zoom
+
+Use the reconstructed scene and its calibration for a one-way dolly zoom:
+
+```bash
+uv run --extra camera pic2panning dolly-zoom examples/media/waterfall.jpg \
+  --scene waterfall.ply --metadata waterfall-scene.json \
+  --output waterfall-dolly.mp4 --target-depth 40 --travel 0.2 \
+  --crop-zoom 1.3 --duration 5
+```
+
+The camera moves along its optical axis while its focal length changes to
+keep the chosen camera-space depth plane the same size. `target_depth` is
+an estimated distance in metres, not automatic subject tracking. Omitting
+it uses the scene's foreground depth percentile. Positive `travel` moves
+toward that plane; negative values move away. Travel is a fraction of the
+target depth and must stay between -2 and 0.95, exclusive and nonzero.
+
+`crop_zoom` sets the centered initial crop. The default is 1.35. A larger
+crop can provide room for the widening view, but single-image geometry
+cannot reconstruct hidden surfaces or content outside the photograph.
+Inspect the result for gaps, stretching, or black edges. The output is a
+silent MP4, and the move ends at the requested displacement.
+
+The equivalent JSON job is [dolly-zoom.json](../examples/dolly-zoom.json).
 
 ### Generate video from first and last frames
 
