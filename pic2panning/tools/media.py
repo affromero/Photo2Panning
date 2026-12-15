@@ -242,6 +242,10 @@ def decode_frames(
                 process.stdout.close()
 
 
+class StoryEncoding(Encoding):
+    """Use the Story color, rate and keyframe settings for streamed frames."""
+
+
 def encode_frames(
     frames: Iterable[Image.Image],
     output: str,
@@ -250,6 +254,28 @@ def encode_frames(
     encoding: Encoding | None = None,
 ) -> int:
     """Write frames incrementally and return the exact encoded count."""
+    delivery = (
+        [
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-x264-params",
+            "colorprim=bt709:transfer=bt709:colormatrix=bt709",
+            "-maxrate",
+            "12M",
+            "-bufsize",
+            "24M",
+            "-g",
+            "60",
+        ]
+        if isinstance(encoding, StoryEncoding)
+        else []
+    )
     quality = encoding or Encoding()
     pixel_format = (
         "yuv444p" if size.width % 2 or size.height % 2 else "yuv420p"
@@ -278,6 +304,7 @@ def encode_frames(
         quality.preset.value,
         "-crf",
         str(quality.crf),
+        *delivery,
         "-pix_fmt",
         pixel_format,
         "-movflags",

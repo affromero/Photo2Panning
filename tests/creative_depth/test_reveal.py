@@ -174,3 +174,27 @@ def test_example_jobs() -> None:
         assert isinstance(job, RevealRequest)
         assert job.title
         assert job.title.start < job.pullback_end
+
+
+def test_story_profile(shot: RevealRequest, tmp_path: Path) -> None:
+    """The Story preset supplies 30 fps and rejects conflicting overrides."""
+    settings = shot.model_dump(exclude={"fps", "size"})
+    settings.update(
+        export="instagram-story",
+        preview=None,
+        duration=0.1,
+        output=str(tmp_path / "story.mp4"),
+    )
+    job = RevealRequest.model_validate(settings)
+    assert job.fps == 30
+    assert job.size.as_tuple == (1080, 1920)
+    for conflict in ({"fps": 60}, {"size": shot.size}):
+        with pytest.raises(ValidationError, match="instagram-story"):
+            RevealRequest.model_validate({**settings, **conflict})
+    result = render_reveal(job)
+    assert result.frames == 3
+    assert result.duration == 0.1
+    assert (
+        RevealRequest.model_validate({**settings, "export": "standard"}).fps
+        == 60
+    )

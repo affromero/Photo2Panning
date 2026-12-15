@@ -21,7 +21,7 @@ from pic2panning.tools.io import (
     read_image,
     require_file,
 )
-from pic2panning.tools.media import encode_frames
+from pic2panning.tools.media import StoryEncoding, encode_frames
 
 
 def _ease(progress: float) -> float:
@@ -265,6 +265,14 @@ def _frame(job: RevealRequest, layers: Layers, t: float) -> Image.Image:
     frame = layers.photo.transform(
         job.size.as_tuple, Image.Transform.MESH, mesh, Image.Resampling.BICUBIC
     )
+    if job.export == "instagram-story":
+        # Suppress subpixel shimmer before restoring broader edge contrast.
+        # Composite the title afterwards so its thin edges stay clean.
+        with frame, frame.filter(ImageFilter.GaussianBlur(0.45)) as smooth:
+            processed = smooth.filter(
+                ImageFilter.UnsharpMask(radius=1.4, percent=24, threshold=5)
+            )
+        frame = processed
     if job.title and layers.matte and t > job.title.start:
         with layers.matte.transform(
             frame.size, Image.Transform.MESH, mesh, Image.Resampling.BILINEAR
@@ -316,8 +324,15 @@ def render_reveal(job: RevealRequest) -> JobResult:
             frames = (
                 _frame(job, layers, i / (count - 1)) for i in range(count)
             )
+            quality = job.encoding
+            if job.export == "instagram-story":
+                quality = StoryEncoding(crf=quality.crf, preset=quality.preset)
             count = encode_frames(
-                frames, target, job.size, job.fps, job.encoding
+                frames,
+                target,
+                job.size,
+                job.fps,
+                quality,
             )
     return JobResult(
         outputs=(job.output,),

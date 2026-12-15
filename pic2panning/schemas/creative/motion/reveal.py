@@ -58,6 +58,10 @@ class RevealTitle(PydanticBaseModel):
 type Slider = Annotated[float, Field(ge=-100, le=100)]
 
 
+def _default_fps(data: dict[str, object]) -> int:
+    return 30 if data.get("export") == "instagram-story" else 60
+
+
 class RevealRequest(PydanticBaseModel):
     """Pull back from a landmark, then travel laterally by relative depth."""
 
@@ -71,7 +75,11 @@ class RevealRequest(PydanticBaseModel):
     title: RevealTitle | None = None
     size: Size = Size(width=1080, height=1920)
     duration: PositiveFloat = 10
-    fps: Annotated[int, Field(ge=1, le=120, strict=True)] = 60
+    export: Literal["standard", "instagram-story"] = "standard"
+    """Story delivery uses 1080 by 1920 at 30 fps and limited-rate H.264."""
+    fps: Annotated[int, Field(ge=1, le=120, strict=True)] = Field(
+        default_factory=_default_fps
+    )
     encoding: Encoding = Encoding(crf=16, preset=EncodingPreset.FAST)
     opening: tuple[Fraction, Fraction] = (0.6574, 0.203)
     """Opening center in the oriented source."""
@@ -104,6 +112,10 @@ class RevealRequest(PydanticBaseModel):
         suffix = ".png" if self.preview is not None else ".mp4"
         if get_suffix(self.output).lower() != suffix:
             raise ValueError(f"Expected {suffix} output")
+        if self.export == "instagram-story" and (
+            self.fps != 30 or self.size.as_tuple != (1080, 1920)
+        ):
+            raise ValueError("instagram-story requires 1080 by 1920 at 30 fps")
         if self.size.width % 2 or self.size.height % 2:
             raise ValueError("Reveal dimensions must be even")
         if self.fps * self.duration <= 1:

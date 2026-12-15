@@ -98,3 +98,25 @@ to compare the untouched colors.
 Save each selected variation as JSON. A [project](projects.md) can also
 use a reveal operation as a node. Keep personal photographs, masks,
 local paths and weights outside shared examples.
+
+## Export an Instagram Story
+
+Set `"export": "instagram-story"` in a reveal job. Remove any existing
+`size` and `fps` overrides or explicitly set 1080 × 1920 and 30 fps.
+The renderer samples the camera path at 30 fps directly from the photo.
+A light blur suppresses fine shimmer, then a thresholded unsharp mask
+restores edge contrast before the title is composited. The PNG preview
+includes these adjustments. The MP4 uses H.264 with limited-range BT.709,
+4:2:0 chroma, a 12 Mb/s rate limit with a 24 Mb buffer and a two-second
+maximum keyframe interval. Instagram may compress the file again.
+
+For the city recipe, this command retains the existing motion and fade
+while reducing texture from 21 to 13. It requires jq and the local input
+files described above. Use a fresh output path for each variant.
+
+```bash
+jq '.export="instagram-story" | .fps=30 | .texture=13 |
+    .encoding.preset="medium" | .output="city-story.mp4"' \
+    examples/reveal-city.json > city-story.json
+uv run --extra reveal pic2panning run city-story.json
+```
