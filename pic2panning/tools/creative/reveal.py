@@ -259,20 +259,12 @@ def _overlay(
         frame.paste((239, 246, 249), (0, 0, *frame.size), alpha)
 
 
-def _frame(job: RevealRequest, layers: Layers, t: float) -> Image.Image:
+def _sample(job: RevealRequest, layers: Layers, t: float) -> Image.Image:
     view = viewport(job, layers.photo, t)
     mesh = _mesh(job, layers.photo, layers.depth, view)
     frame = layers.photo.transform(
         job.size.as_tuple, Image.Transform.MESH, mesh, Image.Resampling.BICUBIC
     )
-    if job.export == "instagram-story":
-        # Suppress subpixel shimmer before restoring broader edge contrast.
-        # Composite the title afterwards so its thin edges stay clean.
-        with frame, frame.filter(ImageFilter.GaussianBlur(0.45)) as smooth:
-            processed = smooth.filter(
-                ImageFilter.UnsharpMask(radius=1.4, percent=24, threshold=5)
-            )
-        frame = processed
     if job.title and layers.matte and t > job.title.start:
         with layers.matte.transform(
             frame.size, Image.Transform.MESH, mesh, Image.Resampling.BILINEAR
@@ -281,10 +273,32 @@ def _frame(job: RevealRequest, layers: Layers, t: float) -> Image.Image:
     return frame
 
 
+def _frame(job: RevealRequest, layers: Layers, t: float) -> Image.Image:
+    """Integrate a half-frame exposure along the actual camera trajectory."""
+    if job.export != "instagram-story":
+        return _sample(job, layers, t)
+    intervals = frame_count(job.duration, job.fps) - 1
+    total = np.zeros((job.size.height, job.size.width, 3), dtype=np.uint16)
+    # Midpoints of five equal shutter slices. Ease to a closed shutter at
+    # the endpoints so the first and last compositions remain exact.
+    span = min(0.5 / intervals, 2 * t, 2 * (1 - t))
+    for offset in (-0.4, -0.2, 0, 0.2, 0.4):
+        with _sample(job, layers, t + offset * span) as sample:
+            total += np.asarray(sample)
+    return Image.fromarray(((total + 2) // 5).astype(np.uint8))
+
+
 def _prepare(job: RevealRequest, stack: ExitStack) -> Layers:
     source = stack.enter_context(read_image(job.source))
     source.thumbnail((4320, 4320), Image.Resampling.LANCZOS)
     photo = stack.enter_context(develop_photo(source, job))
+    if job.export == "instagram-story":
+        # Filter once in source space so thin lines retain consistent weight
+        # as they pass between output pixels.
+        radius = 0.52 * viewport(job, photo, 1).scale
+        photo = stack.enter_context(
+            photo.filter(ImageFilter.GaussianBlur(radius))
+        )
     raw = stack.enter_context(
         _aligned(job.depth_map, photo)
         if job.depth_map

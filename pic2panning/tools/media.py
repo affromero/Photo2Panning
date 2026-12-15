@@ -265,13 +265,13 @@ def encode_frames(
             "-color_trc",
             "bt709",
             "-x264-params",
-            "colorprim=bt709:transfer=bt709:colormatrix=bt709",
+            "colorprim=bt709:transfer=bt709:colormatrix=bt709:ipratio=1.0",
             "-maxrate",
             "12M",
             "-bufsize",
             "24M",
             "-g",
-            "60",
+            "300",
         ]
         if isinstance(encoding, StoryEncoding)
         else []

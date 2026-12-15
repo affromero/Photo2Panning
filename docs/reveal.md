@@ -103,12 +103,23 @@ local paths and weights outside shared examples.
 
 Set `"export": "instagram-story"` in a reveal job. Remove any existing
 `size` and `fps` overrides or explicitly set 1080 × 1920 and 30 fps.
-The renderer samples the camera path at 30 fps directly from the photo.
-A light blur suppresses fine shimmer, then a thresholded unsharp mask
-restores edge contrast before the title is composited. The PNG preview
-includes these adjustments. The MP4 uses H.264 with limited-range BT.709,
-4:2:0 chroma, a 12 Mb/s rate limit with a 24 Mb buffer and a two-second
+The renderer filters the source photo once before resampling. Each
+30 fps frame integrates five camera positions over a half-frame exposure
+(about 1/60 second). The title, matte and scene travel together through
+the exposure. This reduces shimmer on moving branches and railings.
+The PNG preview uses the same exposure. Rendering costs more than the
+standard single-sample export. The MP4 uses H.264 with limited-range BT.709,
+4:2:0 chroma, a 12 Mb/s rate limit with a 24 Mb buffer and a ten-second
 maximum keyframe interval. Instagram may compress the file again.
+
+When reviewing a zoom, step through fine details at full resolution. Look
+for pulsing on tree branches or roof lines, especially at regular intervals.
+To compare a pulse with keyframe timing, list the full frames in the export.
+
+```bash
+ffprobe -v error -select_streams v:0 -skip_frame nokey -show_frames \
+  -show_entries frame=pts_time -of csv=p=0 city-story.mp4
+```
 
 For the city recipe, this command retains the existing motion and fade
 while reducing texture from 21 to 13. It requires jq and the local input

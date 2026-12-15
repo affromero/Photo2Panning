@@ -198,3 +198,44 @@ def test_story_profile(shot: RevealRequest, tmp_path: Path) -> None:
         RevealRequest.model_validate({**settings, "export": "standard"}).fps
         == 60
     )
+
+
+def test_moving_edge_softens_during_exposure(tmp_path: Path) -> None:
+    """A moving edge spans more pixels than the same edge held still."""
+    photo = tmp_path / "edge.png"
+    depth = tmp_path / "depth.png"
+    with Image.new("L", (2160, 1920)) as source:
+        source.save(depth)
+        source.paste(255, (1080, 0, 2160, 1920))
+        source.save(photo)
+    settings = RevealRequest(
+        source=str(photo),
+        depth_map=str(depth),
+        output=str(tmp_path / "frame.png"),
+        export="instagram-story",
+        preview=0.5,
+        overwrite=True,
+        zoom=1,
+        contrast=0,
+        parallax=False,
+        pullback_end=1,
+        duration=1,
+        opening=(0.5, 0.5),
+        center=(0.5, 0.5),
+    )
+    widths = []
+    for travel in (0, 0.2):
+        job = settings.model_copy(
+            update={
+                "opening": (0.5 - travel, 0.5),
+                "center": (0.5 + travel, 0.5),
+            }
+        )
+        render_reveal(job)
+        with Image.open(job.output) as image:
+            line = np.asarray(image)[960, :, 0]
+            widths.append(np.count_nonzero((line > 10) & (line < 245)))
+            assert line[0] == 0
+            assert line[-1] == 255
+    assert widths[0] <= 4
+    assert widths[1] > widths[0] + 10
