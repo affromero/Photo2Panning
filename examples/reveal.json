@@ -1,0 +1,28 @@
+{
+  "kind": "reveal",
+  "source": "examples/media/waterfall.jpg",
+  "depth_map": "examples/media/depth/waterfall-depth.preview.png",
+  "output": "waterfall-reveal.mp4",
+  "size": {"width": 540, "height": 960},
+  "duration": 10,
+  "fps": 30,
+  "opening": [0.58, 0.55],
+  "center": [0.5, 0.5],
+  "zoom": 2.49,
+  "travel": 0.12,
+  "shadows": 32,
+  "clarity": 16,
+  "texture": 21,
+  "pullback_end": 0.44,
+  "arc_start": 0.3,
+  "title": {
+    "text": "FAROE",
+    "x": 0.5,
+    "y": 0.27,
+    "width": 0.26,
+    "plane": 0.70,
+    "start": 0.15,
+    "end": 0.44,
+    "opacity": 0.76
+  }
+}

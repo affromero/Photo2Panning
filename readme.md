@@ -80,6 +80,16 @@ See the [Studio guide](docs/studio.md) and
 
 ## Demos
 
+### Reveal a landscape behind a title
+
+Pull back from a landmark, let the foreground pass the horizon, and fade
+the lettering in behind objects. The [reveal guide](docs/reveal.md)
+covers camera timing, shadow detail, masks and depth comparisons.
+
+```bash
+uv run pic2panning run examples/reveal.json
+```
+
 ### Drop letters onto a table
 
 [<img src="examples/media/table-letters.gif" alt="Solid beveled letters fall individually onto a depth-fitted tabletop and cast shadows before the resting sentence changes" width="300"/>](examples/media/table-letters.mp4)

@@ -27,6 +27,9 @@ video = [
   "ltx-core-mlx @ git+https://github.com/dgrauet/ltx-2-mlx.git@f14dbf930626eafd86b9f29030ac7a23b4e914b8#subdirectory=packages/ltx-core-mlx",
   "ltx-pipelines-mlx @ git+https://github.com/dgrauet/ltx-2-mlx.git@f14dbf930626eafd86b9f29030ac7a23b4e914b8#subdirectory=packages/ltx-pipelines-mlx",
 ]
+reveal = [
+    "onnxruntime>=1.32.0",
+]
 
 [project.scripts]
 pic2panning = "pic2panning.cli:main"

@@ -13,6 +13,7 @@ from pic2panning.api import (
     render,
     render_camera,
     render_dolly_zoom,
+    render_reveal,
     repair,
     run_job,
     run_project,
@@ -50,6 +51,10 @@ from pic2panning.schemas.creative.depth import (
     DepthRequest,
     DepthResult,
     DepthStyle,
+)
+from pic2panning.schemas.creative.motion.reveal import (
+    RevealRequest,
+    RevealTitle,
 )
 from pic2panning.schemas.creative.project import (
     ProjectDocument,
@@ -155,6 +160,8 @@ __all__ = [
     "RenderRequest",
     "RepairRequest",
     "Resize",
+    "RevealRequest",
+    "RevealTitle",
     "Rotate",
     "SafeInsets",
     "SceneCalibration",
@@ -186,6 +193,7 @@ __all__ = [
     "render",
     "render_camera",
     "render_dolly_zoom",
+    "render_reveal",
     "repair",
     "run_job",
     "run_project",

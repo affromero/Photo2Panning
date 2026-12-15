@@ -13,6 +13,7 @@ the runtime schemas.
 | `scene` | Reconstruct a photo into a reusable calibrated Gaussian scene | `reconstruct_scene` |
 | `camera` | Pan, pause for a 3D camera excursion, return, and resume | `render_camera` |
 | `dolly-zoom` | Move through a scene while holding a depth plane's size | `render_dolly_zoom` |
+| `reveal` | [Landmark pullback, depth arc, occluded title and local contrast](reveal.md) | `render_reveal` |
 | `edit` | Crop, resize, rotate, flip, brightness, contrast, saturation | `edit` |
 | `generate` | Prompted generation, ordered references, masked fill | `generate` |
 | `generate-video` | One local shot guided by first and last image inputs | `generate_video` |

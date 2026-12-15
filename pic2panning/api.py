@@ -17,6 +17,7 @@ from pic2panning.schemas.creative.composition import (
     PreviewRequest,
 )
 from pic2panning.schemas.creative.depth import DepthRequest, DepthResult
+from pic2panning.schemas.creative.motion.reveal import RevealRequest
 from pic2panning.schemas.creative.operations import Operation
 from pic2panning.schemas.creative.project import ProjectRequest, ProjectResult
 from pic2panning.schemas.creative.repair import RepairRequest
@@ -30,7 +31,13 @@ from pic2panning.schemas.video import GenerateVideoRequest
 from pic2panning.tools import camera as camera_rendering
 from pic2panning.tools import editing, generation, models
 from pic2panning.tools import render as rendering
-from pic2panning.tools.creative import audio, composition, depth, social
+from pic2panning.tools.creative import (
+    audio,
+    composition,
+    depth,
+    reveal,
+    social,
+)
 from pic2panning.tools.creative import repair as repairing
 from pic2panning.tools.projects import runtime
 from pic2panning.tools.projects.runtime import ProjectEvent
@@ -48,12 +55,18 @@ type MediaOperation = (
 )
 type CreativeOperation = (
     DepthRequest
+    | RevealRequest
     | ComposeRequest
     | PreviewRequest
     | BeatRequest
     | RepairRequest
     | SocialPackRequest
 )
+
+
+def render_reveal(request: RevealRequest) -> JobResult:
+    """Pull back from an anchor and animate a depth-aware title."""
+    return reveal.render_reveal(request)
 
 
 def render(request: RenderRequest) -> JobResult:
@@ -169,6 +182,8 @@ def run_creative_operation(request: CreativeOperation) -> OperationResult:
     """Dispatch depth, compositions, repair, audio analysis, and social packs."""
     result: OperationResult
     match request:
+        case RevealRequest():
+            result = render_reveal(request)
         case DepthRequest():
             result = extract_depth(request)
         case ComposeRequest():

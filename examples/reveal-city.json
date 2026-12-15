@@ -1,0 +1,100 @@
+{
+  "kind": "reveal",
+  "source": "photo.jpg",
+  "output": "city-reveal.mp4",
+  "onnx": "depth-anything-v2-small.onnx",
+  "title": {
+    "text": "CHICAGO",
+    "font": "/System/Library/Fonts/Avenir Next.ttc",
+    "font_index": 2,
+    "x": 0.689,
+    "y": 0.2,
+    "width": 0.273,
+    "plane": 0.085,
+    "opacity": 0.5,
+    "start": 0.15,
+    "end": 0.44,
+    "contour": [
+      [
+        0.4398148,
+        0.1875
+      ],
+      [
+        0.5393519,
+        0.190625
+      ],
+      [
+        0.5601852,
+        0.1809028
+      ],
+      [
+        0.587963,
+        0.20625
+      ],
+      [
+        0.6157407,
+        0.2145833
+      ],
+      [
+        0.6458333,
+        0.2006944
+      ],
+      [
+        0.6759259,
+        0.1993056
+      ],
+      [
+        0.6967593,
+        0.2190972
+      ],
+      [
+        0.7175926,
+        0.2152778
+      ],
+      [
+        0.7615741,
+        0.2111111
+      ],
+      [
+        0.7800926,
+        0.184375
+      ],
+      [
+        0.8148148,
+        0.1815972
+      ],
+      [
+        0.8472222,
+        0.1920139
+      ]
+    ]
+  },
+  "size": {
+    "width": 1080,
+    "height": 1920
+  },
+  "duration": 10.0,
+  "fps": 60,
+  "encoding": {
+    "crf": 16,
+    "preset": "fast"
+  },
+  "opening": [
+    0.6574,
+    0.203
+  ],
+  "center": [
+    0.6875,
+    0.4865
+  ],
+  "zoom": 2.49,
+  "pullback_end": 0.44,
+  "arc_start": 0.3,
+  "travel": 0.6,
+  "parallax": true,
+  "contrast": 1.0,
+  "shadows": 32.0,
+  "clarity": 16.0,
+  "texture": 21.0,
+  "overwrite": false
+}

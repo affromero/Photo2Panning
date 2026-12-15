@@ -1,0 +1,1 @@
+"""Depth-driven camera paths."""

@@ -11,6 +11,7 @@ from pic2panning.schemas.creative.composition import (
     PreviewRequest,
 )
 from pic2panning.schemas.creative.depth import DepthRequest
+from pic2panning.schemas.creative.motion.reveal import RevealRequest
 from pic2panning.schemas.creative.repair import RepairRequest
 from pic2panning.schemas.creative.social import SocialPackRequest
 from pic2panning.schemas.editing import EditRequest
@@ -29,6 +30,7 @@ type Operation = Annotated[
     | MaskRequest
     | GenerateVideoRequest
     | DepthRequest
+    | RevealRequest
     | ComposeRequest
     | PreviewRequest
     | BeatRequest

@@ -30,6 +30,8 @@ from pic2panning.tools.io import is_remote, load_audio, materialize
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 INPUT_FIELDS = {
     "source",
+    "depth_map",
+    "onnx",
     "mask",
     "font",
     "scene",
