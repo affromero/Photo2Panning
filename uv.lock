@@ -896,7 +896,7 @@ requires-dist = [
     { name = "mlx3d", marker = "extra == 'camera'", git = "https://github.com/amirhossein-razlighi/mlx3D.git?rev=29ba415cc8a9004750b44fe9083e1ce6715d5f0d" },
     { name = "moge", marker = "extra == 'camera'", git = "https://github.com/microsoft/MoGe.git?rev=925b8ed835a7a9cdb7578ba15c658a0afc969030" },
     { name = "numpy", specifier = ">=2.5.4" },
-    { name = "pillow", specifier = ">=12.3.0,<14" },
+    { name = "pillow", specifier = ">=13.0.0,<14" },
     { name = "pydantic", specifier = ">=2.14.1" },
     { name = "torch", marker = "extra == 'camera'", specifier = ">=2.14.1", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "extra == 'models'", specifier = ">=2.14.1", index = "https://download.pytorch.org/whl/cpu" },
