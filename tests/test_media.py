@@ -755,13 +755,16 @@ def test_anamorphic_video_preserves_display_geometry_and_rotation(
             "color=c=red:s=120x40:r=10:d=0.2",
             "-vf",
             (
-                "drawbox=x=50:y=10:w=20:h=20:color=blue:t=fill,"
+                "format=yuv444p,drawbox=x=50:y=10:w=20:h=20:color=blue:t=fill,"
                 "drawbox=x=0:y=0:w=10:h=40:color=lime:t=fill,setsar=2"
             ),
             "-c:v",
             "libx264",
+            # Preserve the exact color boundaries used to measure geometry.
+            "-crf",
+            "0",
             "-pix_fmt",
-            "yuv420p",
+            "yuv444p",
             source,
         ]
     )
