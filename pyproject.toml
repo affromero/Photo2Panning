@@ -10,10 +10,10 @@ readme = "readme.md"
 requires-python = ">=3.14,<3.15"
 license = "MIT"
 authors = [{name = "Andres Romero", email = "me@afromero.co"}]
-dependencies = ["klogr>=0.2.1", "numpy>=2.5.4", "pillow>=12.3.0,<13", "pydantic>=2.14.1", "tyro==1.0.16"]
+dependencies = ["klogr>=0.2.1", "numpy>=2.5.4", "pillow>=13.0.0,<14", "pydantic>=2.14.1", "tyro==1.0.17"]
 
 [project.optional-dependencies]
-models = ["beartype>=0.23.1", "jaxtyping>=0.3.3", "mflux==0.23.0", "torch>=2.14.1", "torchvision>=0.29.1"]
+models = ["beartype>=0.23.1", "jaxtyping>=0.3.3", "mflux==0.24.0", "torch>=2.14.1", "torchvision>=0.29.1"]
 camera = [
   "beartype>=0.23.1",
   "jaxtyping>=0.3.3",
@@ -35,7 +35,7 @@ pic2panning = "pic2panning.cli:main"
 Repository = "https://github.com/affromero/Photo2Panning"
 
 [dependency-groups]
-dev = ["mypy>=2.4.0", "pre-commit>=4.7.0", "pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff==0.17.2", "ty>=0.0.91"]
+dev = ["mypy>=2.4.0", "pre-commit>=4.7.0", "pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff==0.17.6", "ty>=0.0.91"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["pic2panning"]
