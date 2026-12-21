@@ -38,7 +38,7 @@ pic2panning = "pic2panning.cli:main"
 Repository = "https://github.com/affromero/Photo2Panning"
 
 [dependency-groups]
-dev = ["mypy>=2.4.0", "pre-commit>=4.7.0", "pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff==0.17.6", "ty>=0.0.91"]
+dev = ["mypy>=2.4.0", "pre-commit>=4.7.0", "pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff==0.17.7", "ty>=0.0.91"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["pic2panning"]
