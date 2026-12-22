@@ -8,13 +8,15 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
-from typing import Self
+from typing import Protocol, Self, cast
 
 import pytest
 from PIL import Image, ImageDraw
 from pydantic import TypeAdapter, ValidationError
 
-from pic2panning.backends.ltx import LtxBackend
+from pic2panning.backends import ltx
+from pic2panning.backends.loading import load_dependency
+from pic2panning.backends.ltx import LtxBackend, PromptEncoder
 from pic2panning.errors import MediaError
 from pic2panning.schemas.base import PydanticBaseModel, Size
 from pic2panning.schemas.video import GenerateVideoRequest
@@ -48,10 +50,58 @@ class Guide(PydanticBaseModel):
         return cls(path=path, frame_idx=frame_idx, strength=strength, crf=crf)
 
 
+class ArrayFactory(Protocol):
+    """Create the half-precision arrays returned by the text models."""
+
+    bfloat16: object
+
+    def full(
+        self, shape: tuple[int, ...], value: float, dtype: object
+    ) -> object:
+        """Fill an array with one value at the requested precision."""
+        ...
+
+
+class TextStage:
+    """External text models that stay in memory until they are released."""
+
+    available: bool
+    in_memory: bool
+
+    def __init__(self) -> None:
+        """Start with the model files present and nothing loaded."""
+        self.available = True
+        self.in_memory = False
+
+    def load(self) -> None:
+        """Load the models, or expose their absence."""
+        if not self.available:
+            raise OSError("Text models are unavailable")
+        self.in_memory = True
+
+    def encode(self, prompt: str) -> tuple[object, object]:
+        """Return different video and audio arrays for every prompt."""
+        self.load()
+        arrays = cast("ArrayFactory", load_dependency("mlx.core"))
+        value = sum(prompt.encode()) / 1000
+        return (
+            arrays.full((1, 4, 8), value, arrays.bfloat16),
+            arrays.full((1, 4, 2), -value, arrays.bfloat16),
+        )
+
+    def free(self) -> None:
+        """Release the models."""
+        self.in_memory = False
+
+
 class Pipeline:
     """An external inference boundary writing actual measurable MP4 frames."""
 
     generate_audio: bool
+    text_stage: TextStage
+    prompt_encoder: PromptEncoder
+    encodings: list[str]
+    text_in_memory: bool
     constructor: dict[str, object]
     parameters: dict[str, object]
     guides: list[Guide]
@@ -63,6 +113,10 @@ class Pipeline:
     def __init__(self) -> None:
         """Record provider arguments without replacing application helpers."""
         self.generate_audio = True
+        self.text_stage = TextStage()
+        self.prompt_encoder = self.text_stage
+        self.encodings = []
+        self.text_in_memory = False
         self.constructor = {}
         self.parameters = {}
         self.guides = []
@@ -74,6 +128,7 @@ class Pipeline:
     def __call__(self, **parameters: object) -> Self:
         """Observe the external pipeline's explicit constructor arguments."""
         self.constructor = parameters
+        self.prompt_encoder = self.text_stage
         return self
 
     def frames(self, size: Size, count: int) -> Iterator[Image.Image]:
@@ -92,6 +147,15 @@ class Pipeline:
     def generate_and_save(self, **parameters: object) -> str:
         """Honor requested dimensions and timing unless simulating failure."""
         self.parameters = parameters
+        self.prompt_encoder.load()
+        self.encodings = [
+            repr(self.prompt_encoder.encode(str(prompt)))
+            for prompt in (
+                parameters["prompt"],
+                parameters.get("negative_prompt", "Library default"),
+            )
+        ]
+        self.text_in_memory = self.text_stage.in_memory
         self.guides = TypeAdapter(list[Guide]).validate_python(
             parameters["images"]
         )
@@ -178,11 +242,26 @@ class HubModule(ModuleType):
         return self.directories[repo_id]
 
 
+def install_package(directory: Path, name: str, version: str) -> None:
+    """Publish the metadata of a package that takes part in encoding."""
+    folder = name.replace("-", "_") + "-0.dist-info"
+    metadata = directory / "packages" / folder
+    metadata.mkdir(parents=True, exist_ok=True)
+    (metadata / "METADATA").write_text(
+        f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n"
+    )
+
+
 @pytest.fixture
 def model_boundary(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> tuple[Pipeline, HubModule]:
     """Replace external imports while leaving production loaders untouched."""
+    pytest.importorskip("mlx.core")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    for package in ("ltx-core-mlx", "ltx-pipelines-mlx", "mlx-lm"):
+        install_package(tmp_path, package, "0.18.0")
+    monkeypatch.syspath_prepend(str(tmp_path / "packages"))
     pipeline = Pipeline()
     hub = HubModule(tmp_path)
     modules = (
@@ -377,6 +456,119 @@ def test_explicit_local_models_do_not_request_downloads(
         "Morphing buildings, dissolves, ghosting"
     )
     assert hub.snapshots == {}
+
+
+def test_repeated_prompts_leave_the_text_models_unloaded(
+    model_boundary: tuple[Pipeline, HubModule], tmp_path: Path
+) -> None:
+    """A second clip receives the same arrays without the text models."""
+    pipeline, _ = model_boundary
+    first, last = source_images(tmp_path)
+    request = GenerateVideoRequest(
+        first_frame=first,
+        last_frame=last,
+        output=str(tmp_path / "first.mp4"),
+        prompt="Clouds drift over the skyline",
+        size=Size(width=64, height=64),
+        frames=9,
+    )
+    generate_video(request)
+    encodings = pipeline.encodings
+    assert not pipeline.text_in_memory
+    assert "bfloat16" in encodings[0]
+    assert encodings[0] != encodings[1]
+    pipeline.text_stage.available = False
+    generate_video(
+        request.model_copy(update={"output": str(tmp_path / "second.mp4")})
+    )
+    assert pipeline.encodings == encodings
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "prompt",
+        "negative prompt",
+        "checkpoint",
+        "token limit",
+        "ltx-core-mlx",
+        "ltx-pipelines-mlx",
+        "mlx-lm",
+    ],
+)
+def test_changed_prompts_or_models_are_encoded_again(
+    model_boundary: tuple[Pipeline, HubModule],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    change: str,
+) -> None:
+    """Saved arrays never stand in for a different prompt or model."""
+    pipeline, _ = model_boundary
+    first, last = source_images(tmp_path)
+    options = {
+        "first_frame": first,
+        "last_frame": last,
+        "output": str(tmp_path / "generated.mp4"),
+        "prompt": "Clouds drift over the skyline",
+        "size": {"width": 64, "height": 64},
+        "frames": 9,
+        "overwrite": True,
+    }
+    generate_video(GenerateVideoRequest.model_validate(options))
+    if change == "prompt":
+        options["prompt"] = "Fog rolls over the skyline"
+    elif change == "negative prompt":
+        options["negative_prompt"] = "Camera shake"
+    elif change == "checkpoint":
+        monkeypatch.setattr(ltx, "TEXT_REVISION", "another-revision")
+    elif change == "token limit":
+        monkeypatch.setenv("LTX2_GEMMA_MAX_LENGTH", "256")
+    else:
+        install_package(tmp_path, change, "0.19.0")
+    pipeline.text_stage.available = False
+    with pytest.raises(OSError, match="Text models are unavailable"):
+        generate_video(GenerateVideoRequest.model_validate(options))
+
+
+def test_text_models_are_released_when_a_prompt_cannot_be_saved(
+    model_boundary: tuple[Pipeline, HubModule], tmp_path: Path
+) -> None:
+    """A failed save surfaces without leaving the models in memory."""
+    pipeline, _ = model_boundary
+    first, last = source_images(tmp_path)
+    (tmp_path / "cache").write_text("A file blocks the cache folder")
+    with pytest.raises(OSError, match="cache"):
+        generate_video(
+            GenerateVideoRequest(
+                first_frame=first,
+                last_frame=last,
+                output=str(tmp_path / "generated.mp4"),
+                prompt="Clouds drift over the skyline",
+                size=Size(width=64, height=64),
+                frames=9,
+            )
+        )
+    assert not pipeline.text_stage.in_memory
+
+
+def test_local_checkpoints_are_encoded_every_time(
+    model_boundary: tuple[Pipeline, HubModule], tmp_path: Path
+) -> None:
+    """A local model folder can change in place, so nothing is saved."""
+    _, hub = model_boundary
+    first, last = source_images(tmp_path)
+    generate_video(
+        GenerateVideoRequest(
+            first_frame=first,
+            last_frame=last,
+            output=str(tmp_path / "generated.mp4"),
+            prompt="Clouds drift over the skyline",
+            size=Size(width=64, height=64),
+            frames=9,
+            text_weights=hub.directories["mlx-community/gemma-3-12b-it-4bit"],
+        )
+    )
+    assert not (tmp_path / "cache").exists()
 
 
 @pytest.mark.parametrize(
