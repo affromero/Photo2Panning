@@ -182,6 +182,14 @@ crosses the foreground, and building details wobble. This demonstrates a
 local camera transition; it does not guarantee faithful geometry in
 unseen views. Output quality depends on the images and prompt.
 
+Each prompt is encoded once and saved in `~/.cache/pic2panning/prompts`, at
+about 13 MB per prompt. Encoding loads 13.5 GB of text weights, more than any
+later stage, so a repeated prompt starts sooner and needs far less memory.
+A prompt is encoded again when its text, the default checkpoints,
+`LTX2_GEMMA_MAX_LENGTH`, or the LTX or `mlx-lm` package changes. Jobs with
+`--weights` or `--text-weights` always encode, because a local folder can
+change in place. The saved files are safe to delete.
+
 Sources: [pinned LTX pipeline](https://github.com/dgrauet/ltx-2-mlx/tree/f14dbf930626eafd86b9f29030ac7a23b4e914b8),
 [LTX checkpoint](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4/tree/56a5866d638ecfe37c54d348e88938235185c2d4),
 [Gemma checkpoint](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit/tree/86cc6a8dedbc456dd0e4af01a9d09f396f77e558).

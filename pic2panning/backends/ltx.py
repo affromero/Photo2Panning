@@ -1,16 +1,27 @@
 """Native MLX LTX video generation with jointly conditioned endpoints."""
 
+import hashlib
+import json
+import os
 import platform
 import sys
+from importlib.metadata import distribution
 from types import ModuleType
 from typing import Protocol, cast
 
 from klogr import get_logger
-from klogr.path import path_expanduser, path_is_dir, path_resolve
+from klogr.path import (
+    path_exists,
+    path_expanduser,
+    path_is_dir,
+    path_join,
+    path_resolve,
+)
 
 from pic2panning.backends.loading import load_dependency
 from pic2panning.errors import DependencyError
 from pic2panning.schemas.video import GenerateVideoRequest
+from pic2panning.tools.io import atomic_output
 
 logger = get_logger()
 
@@ -32,6 +43,7 @@ VIDEO_FILES = (
 TEXT_REPOSITORY = "mlx-community/gemma-3-12b-it-4bit"
 TEXT_REVISION = "86cc6a8dedbc456dd0e4af01a9d09f396f77e558"
 TEXT_FILES = ("*.json", "*.safetensors", "tokenizer.model")
+TEXT_PACKAGES = ("ltx-core-mlx", "ltx-pipelines-mlx", "mlx-lm")
 
 
 class VideoBackend(Protocol):
@@ -58,10 +70,39 @@ class SnapshotModule(Protocol):
         ...
 
 
+class PromptEncoder(Protocol):
+    """The pipeline's text stage, which holds the models it needs."""
+
+    def load(self) -> None:
+        """Bring the text models into memory."""
+        ...
+
+    def encode(self, prompt: str) -> tuple[object, object]:
+        """Turn a prompt into its video and audio conditioning arrays."""
+        ...
+
+    def free(self) -> None:
+        """Release the text models."""
+        ...
+
+
+class ArrayModule(Protocol):
+    """MLX's public functions for storing arrays."""
+
+    def save_safetensors(self, file: str, arrays: dict[str, object]) -> None:
+        """Compute pending arrays and write them without losing precision."""
+        ...
+
+    def load(self, file: str) -> dict[str, object]:
+        """Read named arrays with their original types."""
+        ...
+
+
 class VideoPipeline(Protocol):
     """Public inference surface exposed by the pinned LTX pipeline."""
 
     generate_audio: bool
+    prompt_encoder: PromptEncoder
 
     def generate_and_save(self, **parameters: object) -> str:
         """Generate the jointly conditioned clip to the supplied destination."""
@@ -128,6 +169,69 @@ def checkpoint(
     )
 
 
+def saved_prompt_path(prompt: str) -> str:
+    """Name a saved prompt after everything that decides its encoding."""
+    packages = [distribution(name) for name in TEXT_PACKAGES]
+    identity = json.dumps(
+        [
+            prompt,
+            TEXT_REPOSITORY,
+            TEXT_REVISION,
+            VIDEO_REPOSITORY,
+            VIDEO_REVISION,
+            os.environ.get("LTX2_GEMMA_MAX_LENGTH"),
+            [
+                (package.version, package.read_text("direct_url.json"))
+                for package in packages
+            ],
+        ]
+    )
+    return path_join(
+        os.environ.get("XDG_CACHE_HOME") or path_expanduser("~/.cache"),
+        "pic2panning",
+        "prompts",
+        hashlib.sha256(identity.encode()).hexdigest() + ".safetensors",
+    )
+
+
+class SavedPromptEncoder:
+    """Encode each prompt once and reuse the saved arrays afterwards.
+
+    The text stage holds about 13.5 GB of weights, more than any later
+    stage, so a repeated prompt lowers the peak memory of the whole run.
+    """
+
+    encoder: PromptEncoder
+    arrays: ArrayModule
+
+    def __init__(self, encoder: PromptEncoder, arrays: ArrayModule) -> None:
+        """Wrap the text stage of a pipeline using the pinned checkpoints."""
+        self.encoder = encoder
+        self.arrays = arrays
+
+    def load(self) -> None:
+        """Wait for a new prompt before loading the text models."""
+
+    def encode(self, prompt: str) -> tuple[object, object]:
+        """Return a prompt's saved arrays, creating them when missing."""
+        path = saved_prompt_path(prompt)
+        if not path_exists(path):
+            logger.info("Encoding a new prompt. Later runs will reuse it.")
+            try:
+                video, audio = self.encoder.encode(prompt)
+                with atomic_output(path, (), overwrite=True) as temporary:
+                    self.arrays.save_safetensors(
+                        temporary, {"video": video, "audio": audio}
+                    )
+            finally:
+                self.encoder.free()
+        saved = self.arrays.load(path)
+        return saved["video"], saved["audio"]
+
+    def free(self) -> None:
+        """Do nothing, because encoding already released the models."""
+
+
 class LtxBackend:
     """Generate a single shot between endpoint guides on Apple Silicon."""
 
@@ -164,6 +268,11 @@ class LtxBackend:
             low_ram_streaming=True,
         )
         pipeline.generate_audio = False
+        if request.weights is None and request.text_weights is None:
+            pipeline.prompt_encoder = SavedPromptEncoder(
+                pipeline.prompt_encoder,
+                cast("ArrayModule", video_dependency("mlx.core")),
+            )
         guides = [
             conditioning.ImageConditioningInput.guide(
                 first_frame, 0, 1.0, crf=0
