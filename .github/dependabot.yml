@@ -9,6 +9,14 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    # Pinned to a commit in pyproject.toml. The release that Dependabot finds
+    # does not resolve, and its weekly job fails because of it.
+    ignore:
+      - dependency-name: "mlx3d"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
   - package-ecosystem: github-actions
     directory: /
     schedule:
