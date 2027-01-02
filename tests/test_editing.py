@@ -39,7 +39,10 @@ def test_ordered_edits_change_pixels_and_dimensions_without_changing_input(
     source = tmp_path / "source.png"
     output = tmp_path / "result.png"
     with Image.new("RGB", (4, 2), "red") as image:
-        ImageDraw.Draw(image).rectangle((2, 0, 3, 1), fill="blue")
+        # Even channels halve exactly. The two rows track rotation direction.
+        draw = ImageDraw.Draw(image)
+        draw.line((2, 0, 3, 0), fill=(0, 0, 254))
+        draw.line((2, 1, 3, 1), fill=(0, 160, 0))
         image.save(source)
     original = source.read_bytes()
     result = edit(
@@ -56,7 +59,7 @@ def test_ordered_edits_change_pixels_and_dimensions_without_changing_input(
     )
     with Image.open(output) as image:
         assert image.size == (2, 4)
-        assert image.getpixel((0, 0)) == (0, 0, 127)
+        assert image.get_flattened_data() == ((0, 0, 127), (0, 80, 0)) * 4
     assert (result.width, result.height) == (2, 4)
     assert source.read_bytes() == original
 
